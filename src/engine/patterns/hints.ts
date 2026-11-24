@@ -7,7 +7,7 @@
  */
 import type { BindResult } from '../binder/binder';
 import type { ColumnName, ContextAnalysis, Operation, Step } from '../context/model';
-import { columnDax, reportFilterColumns, reportFilterStatus, reportFilterText, type ReportFilter } from '../context/reportFilters';
+import { columnDax, reportFiltersOn, reportFilterText, type ReportFilter } from '../context/reportFilters';
 import { expandedTables, type RelationshipModel } from '../context/relationships';
 import { childrenOf, findNode, type AstNode, type Expr, type FunctionCall } from '../parser/ast';
 
@@ -232,10 +232,9 @@ export function findHints(input: HintInput): Hint[] {
       const columns = entry.target.kind === 'columns' ? entry.target.columns.filter((c) => c.table !== '') : [];
       const table = entry.target.kind === 'table' ? entry.target.table : null;
       if (columns.length === 0 && !table) continue;
-      const on = (f: ReportFilter) => reportFilterColumns(f).some((c) => (table ? same(c.table, table) : columns.some((t) => sameColumn(t, c))));
       // The report filters still there when this filter is applied: CALCULATE removes filters (ALL, …) first.
       const removals = [...step.context.filter.removals, ...step.operations.flatMap((o) => (o.kind === 'remove-filters' ? [o.removal] : []))];
-      const replaced = (input.reportFilters ?? []).filter((f) => on(f) && reportFilterStatus(f, removals, input.model) === 'applies');
+      const replaced = reportFiltersOn(table ? { kind: 'table', table } : { kind: 'columns', columns }, removals, input.reportFilters ?? [], input.model);
       const what = table ? `the ${table} table` : columns.map(columnText).join(', ');
       const shortWhat = table ? `the ${table} table` : [...new Set(columns.map((c) => c.column))].join(', ');
       const others = table ? '' : ` Filters on other columns${columns.length === 1 ? ` of ${columns[0].table}` : ''} still apply.`;

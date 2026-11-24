@@ -9,9 +9,10 @@
  */
 import type { BindResult } from '../binder/binder';
 import type { ColumnName, EvalContext, InsightKind, ContextAnalysis } from '../context/model';
-import { columnDax, reportFilterColumns, reportFilterStatus, type ReportFilter } from '../context/reportFilters';
+import { columnDax, daxLiteral, reportFilterColumns, reportFiltersOn, reportFilterStatus, valuesLeft, type ReportFilter } from '../context/reportFilters';
 import { expandedTables, type RelationshipModel } from '../context/relationships';
 import { buildStepQuery, type StepQuery, type StepQueryOptions } from '../context/stepQuery';
+import { stepParts } from '../context/stepParts';
 import type { TimelineEntry } from '../context/timeline';
 import { childrenOf, findNode, type AstNode, type Expr } from '../parser/ast';
 
@@ -159,6 +160,33 @@ export function claimsForStep(
     const query = q.kind === 'table' ? q.countDax : queryOf(q);
     if (q.kind === 'scalar' || q.kind === 'needs-row' || q.kind === 'table') {
       claims.push({ id: `${prefix}|error`, step: entry.title, says: `this is an error in DAX (${stated.summary})`, expect: 'error', query });
+    }
+  }
+
+  // 1a. What KEEPFILTERS leaves of a report filter on the same column (the step line's "no rows match both" /
+  //     "only … is left"): asked inside the CALCULATE. Not claimed when another filter of the same CALCULATE is on
+  //     that column too.
+  if (entry.kind === 'calculate' && node.kind === 'FunctionCall' && node.args[0]) {
+    const lines = stepParts(entry, root, options.binding, analysis, options.source).diff;
+    const onColumn = (c: ColumnName) => lines.filter((l) => (l.kind === 'add' || l.kind === 'replace') && l.target?.kind === 'columns' && l.target.columns.some((t) => sameColumn(t, c)));
+    for (const line of lines) {
+      if (line.kind !== 'add' || !line.values || !line.target || onColumn(line.values.column).length > 1) continue;
+      for (const filter of reportFiltersOn(line.target, line.removals ?? [], options.reportFilters, model)) {
+        const left = valuesLeft(line.values, filter);
+        if (left === null) continue;
+        const c = columnDax(line.values.column);
+        const condition = left.length === 0 ? `ISEMPTY(VALUES(${c}))` : `ISEMPTY(FILTER(VALUES(${c}), NOT(${c} IN {${left.map(daxLiteral).join(', ')}})))`;
+        const at = node.args[0];
+        const q = buildStepQuery({ ...entry, kind: 'function', nodeId: at.id }, { ...options, replace: { nodeId: at.id, dax: `IF(${condition}, 1, 0)` } });
+        if (q.kind !== 'scalar' && q.kind !== 'needs-row') continue;
+        claims.push({
+          id: `${prefix}|keep-left:${columnText(line.values.column)}`,
+          step: entry.title,
+          says: left.length === 0 ? `no rows of ${columnText(line.values.column)} match both filters inside it` : `only ${left.map(String).join(', ')} is left of ${columnText(line.values.column)} inside it`,
+          expect: true,
+          query: queryOf(q),
+        });
+      }
     }
   }
 

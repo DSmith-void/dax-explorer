@@ -6,7 +6,8 @@
  * choice as structured data, turns it into DAX, and works out which of these filters a step removes.
  */
 import { columnText } from './describe';
-import type { ColumnName, Removal } from './model';
+import type { AstNode } from '../parser/ast';
+import type { ColumnName, FilterTarget, Removal } from './model';
 import { expandedCovers, type RelationshipModel } from './relationships';
 
 /** A value a column can be filtered to. `null` is BLANK; dates are ISO strings ("2024-01-31" or "2024-01-31T08:00:00"). */
@@ -151,4 +152,91 @@ export function reportFilterStatus(filter: ReportFilter, removals: readonly Remo
     }
   }
   return status;
+}
+
+/**
+ * The report filters on these columns (or this table) that still apply after these removals: the ones a filter
+ * on the same target meets. One rule for the hints and the step lines.
+ */
+export function reportFiltersOn(target: FilterTarget, removals: readonly Removal[], filters: readonly ReportFilter[], model?: RelationshipModel | null): ReportFilter[] {
+  if (target.kind === 'unknown') return [];
+  const on = (c: ColumnName) => (target.kind === 'table' ? same(c.table, target.table) : target.columns.some((t) => sameColumn(t, c)));
+  return filters.filter((f) => reportFilterColumns(f).some(on) && reportFilterStatus(f, removals, model) === 'applies');
+}
+
+/** One column limited to some values, as read from simple code (`Col = "A"`, `Col IN { "A", "B" }`). */
+export interface ColumnValues {
+  column: ColumnName;
+  values: (string | number | boolean)[];
+}
+
+/**
+ * The values a filter written as simple code allows: `Table[Column] = value` (either way round) or
+ * `Table[Column] IN { value, … }`, also inside KEEPFILTERS. Null for anything else.
+ */
+export function literalValues(node: AstNode | null): ColumnValues | null {
+  if (!node) return null;
+  if (node.kind === 'FunctionCall' && node.name.toUpperCase() === 'KEEPFILTERS' && node.args.length === 1) return literalValues(node.args[0]);
+  if (node.kind !== 'BinaryOp') return null;
+  const column = (n: AstNode): ColumnName | null => (n.kind === 'ColumnRef' && n.table !== '' ? { table: n.table, column: n.column } : null);
+  if (node.operator === '=') {
+    const left = column(node.left);
+    const col = left ?? column(node.right);
+    const value = literal(left ? node.right : node.left);
+    return col && value !== undefined ? { column: col, values: [value] } : null;
+  }
+  if (node.operator === 'IN' && node.right.kind === 'TableConstructor') {
+    const col = column(node.left);
+    const values = node.right.items.map(literal);
+    return col && values.length > 0 && values.every((v) => v !== undefined) ? { column: col, values: values as (string | number | boolean)[] } : null;
+  }
+  return null;
+}
+
+/** A plain text, number or TRUE/FALSE literal; undefined for anything else. */
+function literal(node: AstNode): string | number | boolean | undefined {
+  if (node.kind === 'StringLiteral' || node.kind === 'NumberLiteral' || node.kind === 'BooleanLiteral') return node.value;
+  return undefined;
+}
+
+/**
+ * In a few words, what KEEPFILTERS leaves of the report filters it meets on its column: `with the report's
+ * "Gadgets": no rows match both`, or `only "Widgets" is left`. Null when nothing can be said for certain.
+ * Shared by the step line and the Filters box.
+ */
+export function keepFiltersLeaves(added: ColumnValues, met: readonly ReportFilter[]): string | null {
+  const list = (values: FilterValue[]) => values.map(valueText).join(', ');
+  for (const filter of met) {
+    const left = valuesLeft(added, filter);
+    if (left === null || filter.kind !== 'values') continue;
+    return left.length === 0 ? `with the report's ${list(filter.values)}: no rows match both` : `only ${list(left)} is left`;
+  }
+  return null;
+}
+
+/** Are two values the same for a filter? Text ignores case, as in DAX. Null when the types differ (not checked). */
+function sameValue(a: FilterValue, b: FilterValue): boolean | null {
+  if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
+  if (typeof a === 'number' && typeof b === 'number') return a === b;
+  if (typeof a === 'boolean' && typeof b === 'boolean') return a === b;
+  return null;
+}
+
+/**
+ * What is left when KEEPFILTERS adds `added` on top of a report filter on the same column: the report's values that
+ * pass both (an empty list: no rows match both). Null when that can't be said for certain.
+ */
+export function valuesLeft(added: ColumnValues, filter: ReportFilter): FilterValue[] | null {
+  if (filter.kind !== 'values' || !sameColumn(filter.column, added.column)) return null;
+  const left: FilterValue[] = [];
+  for (const value of filter.values) {
+    let match = false;
+    for (const other of added.values) {
+      const same = sameValue(value, other);
+      if (same === null) return null;
+      if (same) match = true;
+    }
+    if (match) left.push(value);
+  }
+  return left;
 }

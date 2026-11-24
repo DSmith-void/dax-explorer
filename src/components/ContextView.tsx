@@ -1,7 +1,7 @@
 import { entryText, incomingText, originText, relationshipChangeText } from '../engine/context/describe';
 import type { EvalContext } from '../engine/context/model';
 import type { RowChoice } from '../engine/context/stepQuery';
-import { reportFilterStatus, reportFilterText, type ReportFilter, type ReportFilterStatus } from '../engine/context/reportFilters';
+import { keepFiltersLeaves, reportFiltersOn, reportFilterStatus, reportFilterText, type ReportFilter, type ReportFilterStatus } from '../engine/context/reportFilters';
 import { useRelationships } from './relationshipContext';
 import { useReportFilters } from './reportFiltersContext';
 import { rowText } from './valueFormat';
@@ -72,9 +72,12 @@ export function ContextView({ context, compareTo, rowFor }: ContextViewProps) {
       </li>
       {context.filter.entries.map((entry, i) => {
         const isNew = compareTo !== undefined && !previousEntries.has(`${entryText(entry)}|${originText(entry)}`);
+        // KEEPFILTERS on a column the report filters too: what the two leave together.
+        const leaves = entry.mode === 'intersect' && entry.values ? keepFiltersLeaves(entry.values, reportFiltersOn(entry.target, context.filter.removals, reportFilters, model)) : null;
         return (
           <li key={i} className={`context-filter${isNew ? ' is-changed' : ''}`}>
             <code>{entryText(entry)}</code> <span className="context-origin">{originText(entry)}</span>
+            {leaves && <span className="context-leaves">→ {leaves}</span>}
           </li>
         );
       })}

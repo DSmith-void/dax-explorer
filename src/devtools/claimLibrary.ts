@@ -16,6 +16,9 @@ const AWKWARD: LibraryMeasure[] = [
   ['all-sales-keeps-product', 'CALCULATE([Total Sales], ALL(Sales))'],
   ['all-product-then-category', `CALCULATE([Total Sales], 'Product'[Category] = "Widgets", ALL('Product'))`],
   ['keepfilters-category', `CALCULATE([Total Sales], KEEPFILTERS('Product'[Category] = "Widgets"))`],
+  // What KEEPFILTERS leaves of the report's filter: part of a list, and text that differs only in case.
+  ['keepfilters-in-list', `CALCULATE([Total Sales], KEEPFILTERS('Product'[Category] IN {"Widgets", "Gadgets"}))`],
+  ['keepfilters-other-case', `CALCULATE([Total Sales], KEEPFILTERS('Product'[Category] = "gadgets"))`],
   ['allexcept-category', `CALCULATE([Total Sales], ALLEXCEPT('Product', 'Product'[Category]))`],
   ['removefilters-date', `CALCULATE([Total Sales], REMOVEFILTERS('Date'))`],
   ['datesytd-removes-date', `CALCULATE([Total Sales], DATESYTD('Date'[Date]))`],

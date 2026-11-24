@@ -50,6 +50,8 @@ export interface FilterEntry {
    * calendar function keeps their level of detail: with a week filter coming in, year to date is by week).
    */
   someOfTarget?: boolean;
+  /** For KEEPFILTERS written as simple code (`Col = "A"`, `Col IN {…}`): the values it allows, to compare with the report's. */
+  values?: { column: ColumnName; values: (string | number | boolean)[] };
 }
 
 /** USERELATIONSHIP or CROSSFILTER inside CALCULATE: which relationship is used, or which way it filters. */

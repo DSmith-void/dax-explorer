@@ -19,7 +19,7 @@ import type {
   TableShape,
 } from './model';
 import { INITIAL_CONTEXT, readableRows } from './model';
-import { visualRemovalCovers } from './reportFilters';
+import { literalValues, visualRemovalCovers } from './reportFilters';
 import {
   calendarColumns,
   calendarDateColumn,
@@ -1750,7 +1750,10 @@ export function analyzeContext(
           }
           case 'KEEPFILTERS': {
             const inner = arg.args[0];
-            return inner ? classifyFilter(inner, calculate, calculateName, 'intersect') : { kind: 'none' };
+            if (!inner) return { kind: 'none' };
+            const classified = classifyFilter(inner, calculate, calculateName, 'intersect');
+            const values = literalValues(inner);
+            return classified.kind === 'filter' && values ? { ...classified, entry: { ...classified.entry, values } } : classified;
           }
           default:
             if (spec?.returns === 'table') return tableFilter(arg, origin, mode);

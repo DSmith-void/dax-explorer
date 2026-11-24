@@ -6,7 +6,9 @@
 import type { BindResult } from '../binder/binder';
 import { childrenOf, type AstNode, type Expr, type FunctionCall } from '../parser/ast';
 import { entryText, relationshipChangeText, removalText } from './describe';
-import type { ColumnName, ContextAnalysis, FilterTarget, Operation } from './model';
+import type { ColumnName, ContextAnalysis, FilterTarget, Operation, Removal } from './model';
+import { keepFiltersLeaves, reportFiltersOn, reportFilterText, type ColumnValues, type ReportFilter } from './reportFilters';
+import type { RelationshipModel } from './relationships';
 import type { TimelineEntry } from './timeline';
 
 /**
@@ -46,8 +48,14 @@ export interface DiffLine {
   note: string;
   /** The code responsible (a filter argument), when there is one. */
   nodeId: number | null;
-  /** For a filter that replaces: what it replaces (to name a report filter it overrides). */
+  /** For a filter (replace or add): its columns or table, to name the report filters it meets. */
   target?: FilterTarget;
+  /** For a filter: the filters removed before it is applied (CALCULATE removes first), to know which report filters it meets. */
+  removals?: readonly Removal[];
+  /** For a KEEPFILTERS filter written as simple code: the values it allows. */
+  values?: ColumnValues;
+  /** For a current row that becomes a filter: the loop it comes from (to name the picked row). */
+  iteratorNodeId?: number;
 }
 
 /** A CALCULATE or a loop the step runs inside. */
@@ -64,14 +72,22 @@ export interface StepParts {
   prepared: boolean;
 }
 
-const lineFor = (op: Operation, prepared: boolean): DiffLine[] => {
+const lineFor = (op: Operation, prepared: boolean, removals: readonly Removal[]): DiffLine[] => {
   const inside = prepared ? ' (when CALCULATE runs)' : '';
   switch (op.kind) {
     case 'add-filter':
       return [
         op.entry.mode === 'intersect'
-          ? { kind: 'add', text: entryText(op.entry), note: `added on top of the filters there (KEEPFILTERS)${inside}`, nodeId: op.nodeId }
-          : { kind: 'replace', text: entryText(op.entry), note: `replaces any filter on ${replacedText(op.entry.target)}${inside}`, nodeId: op.nodeId, target: op.entry.target },
+          ? {
+              kind: 'add',
+              text: entryText(op.entry),
+              note: `added on top of the filters there (KEEPFILTERS)${inside}`,
+              nodeId: op.nodeId,
+              target: op.entry.target,
+              removals,
+              values: op.entry.values,
+            }
+          : { kind: 'replace', text: entryText(op.entry), note: `replaces any filter on ${replacedText(op.entry.target)}${inside}`, nodeId: op.nodeId, target: op.entry.target, removals },
       ];
     case 'remove-filters': {
       const including = op.removedEntries.length > 0 ? `, including ${op.removedEntries.map(entryText).join(', ')}` : '';
@@ -85,7 +101,13 @@ const lineFor = (op: Operation, prepared: boolean): DiffLine[] => {
       ];
     }
     case 'context-transition':
-      return op.added.map((entry) => ({ kind: 'row' as const, text: entryText(entry), note: 'the current row becomes a filter (context transition)', nodeId: null }));
+      return op.added.map((entry) => ({
+        kind: 'row' as const,
+        text: entryText(entry),
+        note: 'the current row becomes a filter (context transition)',
+        nodeId: null,
+        iteratorNodeId: entry.origin.kind === 'context-transition' ? entry.origin.iteratorNodeId : undefined,
+      }));
     case 'row-context':
       return [{ kind: 'loop', text: `each row of ${op.row.table.description}`, note: 'a current row, not a filter (row context)', nodeId: null }];
     case 'relationship':
@@ -94,6 +116,19 @@ const lineFor = (op: Operation, prepared: boolean): DiffLine[] => {
       return [{ kind: 'unknown', text: op.description, note: 'not checked', nodeId: op.nodeId }];
   }
 };
+
+/**
+ * What the report's own filters have to do with this line, in a few words (empty when nothing):
+ *  - a filter that replaces: the report filters on its columns that no longer apply inside;
+ *  - a KEEPFILTERS filter: what is left of the report's filter on the same column, or that no rows match both.
+ */
+export function reportFilterNote(line: DiffLine, filters: readonly ReportFilter[], model?: RelationshipModel | null): string {
+  if ((line.kind !== 'replace' && line.kind !== 'add') || !line.target || filters.length === 0) return '';
+  const met = reportFiltersOn(line.target, line.removals ?? [], filters, model);
+  if (line.kind === 'replace') return met.length === 0 ? '' : `; the report's filter ${met.map(reportFilterText).join(', ')} no longer applies inside`;
+  const left = line.values ? keepFiltersLeaves(line.values, met) : null;
+  return left ? `; ${left}` : '';
+}
 
 function replacedText(target: FilterTarget): string {
   if (target.kind === 'columns') return target.columns.map((c: ColumnName) => (c.table ? `${c.table}[${c.column}]` : `[${c.column}]`)).join(', ');
@@ -108,17 +143,21 @@ export function stepParts(entry: TimelineEntry, root: Expr | null, binding: Bind
   // What changes: this step's own operations; a filter argument shows the change it prepares.
   let operations = entry.operations;
   let prepared = false;
+  // The CALCULATE that applies the filters: its removals come first (DAX's order), whatever the argument order.
+  let owner: { context: TimelineEntry['context']; operations: readonly Operation[] } = entry;
   if (entry.kind === 'filter-input' && entry.nodeId !== null && analysis) {
     for (const step of analysis.steps.values()) {
       const mine = step.operations.filter((op) => 'nodeId' in op && op.nodeId === entry.nodeId);
       if (mine.length > 0) {
         operations = mine;
         prepared = true;
+        owner = step;
         break;
       }
     }
   }
-  const diff = operations.flatMap((op) => lineFor(op, prepared));
+  const removals = [...owner.context.filter.removals, ...owner.operations.flatMap((o) => (o.kind === 'remove-filters' ? [o.removal] : []))];
+  const diff = operations.flatMap((op) => lineFor(op, prepared, removals));
   // Effects the app can't check, new at this step.
   if (entry.innerContext) {
     for (const caveat of entry.innerContext.filter.caveats) {

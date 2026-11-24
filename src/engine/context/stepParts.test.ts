@@ -5,8 +5,10 @@ import { bind } from '../binder/binder';
 import { splitMeasureDefinition } from '../definition';
 import { tokenize } from '../lexer/lexer';
 import { parse } from '../parser/parser';
+import type { AstNode } from '../parser/ast';
 import { analyzeContext } from './analyzer';
-import { stepParts } from './stepParts';
+import { literalValues, type ReportFilter } from './reportFilters';
+import { reportFilterNote, stepParts } from './stepParts';
 import { buildTimeline } from './timeline';
 
 function steps(text: string) {
@@ -79,5 +81,73 @@ describe('stepParts: what changes', () => {
         if (entry.kind === 'filter-input') expect(p.diff.length, `${s.id}: ${entry.title}`).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe('stepParts: naming the report filters a line meets', () => {
+  const category = (...values: string[]): ReportFilter => ({ kind: 'values', column: { table: 'Product', column: 'Category' }, values, source: 'visual-row' });
+  const CALC = 'CALCULATE applies its filters';
+  const note = (text: string, filters: ReportFilter[], title = CALC) => {
+    const { flat, of } = steps(text);
+    const line = of(flat.find((e) => e.title.startsWith(title))!).diff.find((d) => d.kind === 'add' || d.kind === 'replace')!;
+    return reportFilterNote(line, filters, INITECH_MODEL);
+  };
+  const KEEP = 'M = CALCULATE([Total Sales], KEEPFILTERS(Product[Category] = "Widgets"))';
+
+  it('KEEPFILTERS on the row\'s own column: no rows match both, or what is left', () => {
+    expect(note(KEEP, [category('Gadgets')])).toBe(`; with the report's "Gadgets": no rows match both`);
+    expect(note(KEEP, [category('Widgets')])).toBe(`; only "Widgets" is left`);
+    expect(note(KEEP, [category('Gadgets', 'Widgets')])).toBe(`; only "Widgets" is left`);
+    // Text compares without case, as in DAX.
+    expect(note(KEEP, [category('widgets')])).toBe(`; only "widgets" is left`);
+    expect(note('M = CALCULATE([Total Sales], KEEPFILTERS(Product[Category] IN {"Widgets", "Gizmos"}))', [category('Gizmos', 'Gadgets')])).toBe(`; only "Gizmos" is left`);
+  });
+
+  it('the filter argument\'s own step says the same', () => {
+    expect(note(KEEP, [category('Gadgets')], 'Prepare filter: KEEPFILTERS')).toBe(`; with the report's "Gadgets": no rows match both`);
+  });
+
+  it('says nothing when it can\'t be sure, or there is nothing to say', () => {
+    // A report filter on another column, none at all, or a value of another type.
+    expect(note(KEEP, [{ kind: 'values', column: { table: 'Plant', column: 'Plant Name' }, values: ['Austin'] }])).toBe('');
+    expect(note(KEEP, [])).toBe('');
+    expect(note(KEEP, [{ kind: 'values', column: { table: 'Product', column: 'Category' }, values: [1] }])).toBe('');
+    // Not simple code: the general note stays.
+    expect(note('M = CALCULATE([Total Sales], KEEPFILTERS(Product[Category] = UPPER("widgets")))', [category('Gadgets')])).toBe('');
+    // REMOVEFILTERS in the same CALCULATE takes the report's filter away first, whatever the argument order.
+    expect(note('M = CALCULATE([Total Sales], KEEPFILTERS(Product[Category] = "Widgets"), REMOVEFILTERS(Product))', [category('Gadgets')])).toBe('');
+  });
+
+  it('a filter that replaces names the report filter that no longer applies', () => {
+    expect(note('M = CALCULATE([Total Sales], Product[Category] = "Widgets")', [category('Gadgets')])).toBe(`; the report's filter Product[Category] = "Gadgets" no longer applies inside`);
+    expect(note('M = CALCULATE([Total Sales], ALL(Product), Product[Category] = "Widgets")', [category('Gadgets')])).toBe('');
+  });
+
+  it('a current row that becomes a filter knows its loop', () => {
+    const { parts, flat } = steps(sample('average-per-customer'));
+    const line = parts('Calculate [Total Sales]').diff[0];
+    const loop = flat.find((e) => e.title === 'AVERAGEX goes row by row')!;
+    expect(line.iteratorNodeId).toBe(loop.nodeId);
+  });
+
+  it('the KEEPFILTERS filter itself carries its values (for the Filters box)', () => {
+    const { flat } = steps(KEEP);
+    const calculate = flat.find((e) => e.title === CALC)!;
+    const entry = calculate.innerContext!.filter.entries.find((e) => e.mode === 'intersect')!;
+    expect(entry.values).toEqual({ column: { table: 'Product', column: 'Category' }, values: ['Widgets'] });
+    expect(steps('M = CALCULATE([Total Sales], Product[Category] = "Widgets")').flat.find((e) => e.title === CALC)!.innerContext!.filter.entries[0].values).toBeUndefined();
+  });
+
+  it('reads values only from simple code', () => {
+    const read = (code: string) => {
+      const text = `M = ${code}`;
+      const { root } = parse(tokenize(text, 4).tokens);
+      return literalValues(root as AstNode);
+    };
+    expect(read('Product[Category] = "A"')).toEqual({ column: { table: 'Product', column: 'Category' }, values: ['A'] });
+    expect(read('"A" = Product[Category]')).toEqual({ column: { table: 'Product', column: 'Category' }, values: ['A'] });
+    expect(read('KEEPFILTERS(Product[Price] IN {1, 2})')).toEqual({ column: { table: 'Product', column: 'Price' }, values: [1, 2] });
+    expect(read('Product[Category] <> "A"')).toBeNull();
+    expect(read('Product[Category] IN {"A", [M]}')).toBeNull();
   });
 });

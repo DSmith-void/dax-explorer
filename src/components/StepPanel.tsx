@@ -189,7 +189,7 @@ export function StepPanel({ entries, index, onStep, onSelectNode, values, connec
           )}
         </p>
         <h4 className="step-title">{current.title}</h4>
-        <Diff entry={current} parts={parts} root={root} onSelectNode={onSelectNode} />
+        <Diff entry={current} parts={parts} root={root} onSelectNode={onSelectNode} rowFor={rowFor} />
         {hintsAt(current).length > 0 && (
           <ul className="step-hints">
             {hintsAt(current).map((hint, i) => (
@@ -643,9 +643,9 @@ function Where({ entry, parts, rowFor, onSelectNode, root }: { entry: FlatEntry;
 }
 
 /** What changes at this step: one line per change, in the order DAX makes them. */
-function Diff({ entry, parts, root, onSelectNode }: { entry: FlatEntry; parts: StepParts; root: AstNode | null; onSelectNode: (node: AstNode) => void }) {
+function Diff({ entry, parts, root, onSelectNode, rowFor }: { entry: FlatEntry; parts: StepParts; root: AstNode | null; onSelectNode: (node: AstNode) => void; rowFor: (iteratorNodeId: number) => RowChoice | undefined }) {
   if (entry.kind === 'start' || entry.kind === 'result' || entry.kind === 'enter' || entry.kind === 'return') return null;
-  return <DiffList lines={parts.diff} context={entry.context} root={root} onSelectNode={onSelectNode} />;
+  return <DiffList lines={parts.diff} root={root} onSelectNode={onSelectNode} rowFor={rowFor} />;
 }
 
 

@@ -151,7 +151,7 @@ function SelectedNodeDetails({ node, result, binding, analysis, step, onSelectNo
       </p>
       <h4 className="step-title">{presentation.label}</h4>
 
-      {parts && <DiffList lines={parts.diff} context={step!.context} root={root} onSelectNode={onSelectNode} />}
+      {parts && <DiffList lines={parts.diff} root={root} onSelectNode={onSelectNode} />}
       {step?.summary && (parts?.diff.length ?? 0) === 0 && <p className="step-why">{step.summary}</p>}
       {notes.map((note) => (
         <p key={note} className="step-note">

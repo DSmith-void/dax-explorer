@@ -1612,6 +1612,13 @@ select {
   color: var(--color-text-muted);
 }
 
+/* What KEEPFILTERS and the report's filter on the same column leave together: its own line, in the text colour. */
+.context-leaves {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--color-text);
+}
+
 .context-caveat,
 .context-unknown {
   font-size: 0.8125rem;

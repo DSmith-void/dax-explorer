@@ -2456,6 +2456,10 @@
   "expect": true
  },
  {
+  "id": "keepfilters-category|gadgets-2025|2:CALCULATE applies its filters|keep-left:Product[Category]",
+  "expect": true
+ },
+ {
   "id": "keepfilters-category|gadgets-2025|3:Calculate [Total Sales]|filtered:Date[Year]",
   "expect": true
  },
@@ -2465,6 +2469,10 @@
  },
  {
   "id": "keepfilters-category|gadgets|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-category|gadgets|2:CALCULATE applies its filters|keep-left:Product[Category]",
   "expect": true
  },
  {
@@ -2493,6 +2501,118 @@
  },
  {
   "id": "keepfilters-category|year-2025|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets-2025|2:CALCULATE applies its filters|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets-2025|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets-2025|2:CALCULATE applies its filters|keep-left:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets-2025|3:Calculate [Total Sales]|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets-2025|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets|2:CALCULATE applies its filters|keep-left:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|gadgets|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|no-filters|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|no-filters|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|year-2025|2:CALCULATE applies its filters|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|year-2025|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|year-2025|3:Calculate [Total Sales]|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-in-list|year-2025|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets-2025|2:CALCULATE applies its filters|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets-2025|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets-2025|2:CALCULATE applies its filters|keep-left:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets-2025|3:Calculate [Total Sales]|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets-2025|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets|2:CALCULATE applies its filters|keep-left:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|gadgets|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|no-filters|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|no-filters|3:Calculate [Total Sales]|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|year-2025|2:CALCULATE applies its filters|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|year-2025|2:CALCULATE applies its filters|filtered:Product[Category]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|year-2025|3:Calculate [Total Sales]|filtered:Date[Year]",
+  "expect": true
+ },
+ {
+  "id": "keepfilters-other-case|year-2025|3:Calculate [Total Sales]|filtered:Product[Category]",
   "expect": true
  },
  {
