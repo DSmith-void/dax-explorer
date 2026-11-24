@@ -11,6 +11,7 @@ import { ReportFiltersContext } from '../components/reportFiltersContext';
 import { RelationshipContext } from '../components/relationshipContext';
 import type { RelationshipModel } from '../engine/context/relationships';
 import { INITECH_MODEL } from '../samples/initechModel';
+import { INITECH_FILTER_VALUES } from '../samples/initechValues';
 import { ReportFiltersPanel } from '../components/ReportFiltersPanel';
 import { TimelineBar } from '../components/StepControls';
 import { StepPanel, StoryList } from '../components/StepPanel';
@@ -257,6 +258,9 @@ export function App() {
     setStepIndex(0);
     setSelectedNodeId(null);
     setTab('step');
+    // Without a report, filters only exist for the built-in examples (on the sample's columns): your own DAX
+    // starts without them.
+    if (!connectedModel && !SAMPLE_MEASURES.some((s) => s.expression === text)) setReportFilters([]);
   }
 
   function handleSelectSample(sample: SampleMeasure) {
@@ -382,6 +386,7 @@ export function App() {
         <ReportFiltersPanel
           client={helperClient}
           model={connectedModel?.model ?? null}
+          offline={!connectedModel && isBuiltInExample ? INITECH_FILTER_VALUES : null}
           filters={reportFilters}
           onChange={setReportFilters}
           onExplainMeasure={handleExplainMeasure}

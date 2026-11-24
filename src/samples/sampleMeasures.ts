@@ -91,6 +91,26 @@ CALCULATE(
 )`,
   },
   {
+    id: 'widget-sales',
+    title: 'Widget Sales',
+    concept: 'The CALCULATE filter replaces the filter on Category: in a visual by Category, every row shows the Widgets total.',
+    expression: `Widget Sales =
+CALCULATE(
+    [Total Sales],
+    Product[Category] = "Widgets"
+)`,
+  },
+  {
+    id: 'widget-sales-keep-filters',
+    title: 'Widget Sales (Keep Filters)',
+    concept: 'KEEPFILTERS adds the filter on top: in a visual by Category, only the Widgets row keeps a value.',
+    expression: `Widget Sales (Keep Filters) =
+CALCULATE(
+    [Total Sales],
+    KEEPFILTERS(Product[Category] = "Widgets")
+)`,
+  },
+  {
     id: 'featured-category-sales',
     title: 'Featured Category Sales',
     concept: 'TREATAS applies a list of values as a filter on Product[Category], as if it came through a relationship.',

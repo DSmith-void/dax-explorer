@@ -255,6 +255,8 @@ describe('built-in samples', () => {
     'sales-last-year': "(CALCULATE [Total Sales] (SAMEPERIODLASTYEAR 'Date'[Date]))",
     'sales-growth': '(VAR (ThisYear [Total Sales]) (LastYear [Sales Last Year]) RETURN (DIVIDE (- var:ThisYear var:LastYear) var:LastYear))',
     'share-of-selected': '(DIVIDE [Total Sales] (CALCULATE [Total Sales] (ALLSELECTED Product[Category])))',
+    'widget-sales': '(CALCULATE [Total Sales] (= Product[Category] "Widgets"))',
+    'widget-sales-keep-filters': '(CALCULATE [Total Sales] (KEEPFILTERS (= Product[Category] "Widgets")))',
     'featured-category-sales': '(CALCULATE [Total Sales] (TREATAS {"Widgets" "Gadgets"} Product[Category]))',
     'total-sales-row-by-row': '(SUMX Sales [Total Sales])',
     'january-sales': `(CALCULATE [Total Sales] (= 'Date'[Month] "Jan"))`,

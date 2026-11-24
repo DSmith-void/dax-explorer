@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { HelperClient, ModelMetadata, QueryValue } from '../app/helperClient';
 import type { DesktopVisuals } from '../app/useDesktopVisuals';
 import { captureLabel } from './captureLabel';
@@ -6,13 +6,16 @@ import { columnText } from '../engine/context/describe';
 import type { ColumnName } from '../engine/context/model';
 import { columnDax, reportFilterText, valueText, type FilterValue, type ReportFilter } from '../engine/context/reportFilters';
 import { readVisualQuery, visualRowsDax, type VisualQuery } from '../engine/context/visualQuery';
+import type { OfflineColumn } from '../samples/initechValues';
 import { pillLabel } from './pillLabel';
 import { usePopover } from './usePopover';
 
 interface ReportFiltersPanelProps {
   client: HelperClient;
-  /** The connected model; report filters need one (values come from it). */
+  /** The connected model; report filters need one (values come from it)… */
   model: ModelMetadata | null;
+  /** …or, for a built-in example without a report, the sample's columns and values (null otherwise). */
+  offline: readonly OfflineColumn[] | null;
   filters: readonly ReportFilter[];
   onChange: (filters: ReportFilter[]) => void;
   /** Loads a measure from the connected model by name; false when it isn't in the model. */
@@ -40,7 +43,7 @@ function formatValue(value: QueryValue): string {
  * The report filters ("F"): the place in the report to calculate values for. Chosen by hand
  * (column and values) or taken from a visual's query plus one of its rows.
  */
-export function ReportFiltersPanel({ client, model, filters, onChange, onExplainMeasure, desktop, listen, onListenChange }: ReportFiltersPanelProps) {
+export function ReportFiltersPanel({ client, model, offline, filters, onChange, onExplainMeasure, desktop, listen, onListenChange }: ReportFiltersPanelProps) {
   const { open, setOpen, container } = usePopover<HTMLDivElement>();
   const [mode, setMode] = useState<'manual' | 'visual'>('manual');
   const label = pillLabel(filters);
@@ -99,9 +102,16 @@ export function ReportFiltersPanel({ client, model, filters, onChange, onExplain
             )}
           </section>
 
-          {!model ? (
+          {!model && offline ? (
+            <>
+              <section className="data-panel-section">
+                <p className="data-bar-muted">Not connected: the explanation uses these filters on the example's sample data, but no values are calculated.</p>
+              </section>
+              <ManualFilter source={offlineSource(offline)} filters={filters} onChange={onChange} />
+            </>
+          ) : !model ? (
             <section className="data-panel-section">
-              <p>Connect to a report first (the data button), so the filters can use its columns and values.</p>
+              <p>Connect to a report first (the data button), so the filters can use its columns and values. Or choose one of the examples, which can use filters without a report.</p>
             </section>
           ) : (
             <>
@@ -114,7 +124,7 @@ export function ReportFiltersPanel({ client, model, filters, onChange, onExplain
                 </button>
               </div>
               {mode === 'manual' ? (
-                <ManualFilter client={client} model={model} filters={filters} onChange={onChange} />
+                <ManualFilter source={modelSource(client, model)} filters={filters} onChange={onChange} />
               ) : (
                 <FromVisual
                   client={client}
@@ -138,15 +148,35 @@ export function ReportFiltersPanel({ client, model, filters, onChange, onExplain
 
 // ------------------------------------------------------------------ add a filter by hand
 
-function ManualFilter({ client, model, filters, onChange }: { client: HelperClient; model: ModelMetadata; filters: readonly ReportFilter[]; onChange: (f: ReportFilter[]) => void }) {
-  const columns = useMemo(
-    () =>
-      model.columns
-        .filter((c) => !c.isHidden && !/^RowNumber/i.test(c.name))
-        .map((c) => ({ table: c.table, column: c.name }))
-        .sort((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column)),
-    [model],
-  );
+/** Where "Add a filter" gets its columns and their values: the connected model, or the sample's known values. */
+interface FilterSource {
+  columns: ColumnName[];
+  readValues: (column: ColumnName) => Promise<{ list: FilterValue[]; truncated: boolean }>;
+}
+
+function modelSource(client: HelperClient, model: ModelMetadata): FilterSource {
+  return {
+    columns: model.columns
+      .filter((c) => !c.isHidden && !/^RowNumber/i.test(c.name))
+      .map((c) => ({ table: c.table, column: c.name }))
+      .sort((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column)),
+    async readValues(c) {
+      const ref = columnDax(c);
+      const result = await client.evaluate('table', `TOPN(${MAX_VALUES + 1}, VALUES(${ref}), ${ref}, ASC)`, MAX_VALUES);
+      return { list: result.rows.map((r) => r[0] as FilterValue), truncated: result.truncated };
+    },
+  };
+}
+
+function offlineSource(offline: readonly OfflineColumn[]): FilterSource {
+  return {
+    columns: offline.map((o) => o.column),
+    readValues: async (c) => ({ list: offline.find((o) => sameColumn(o.column, c))?.values ?? [], truncated: false }),
+  };
+}
+
+function ManualFilter({ source, filters, onChange }: { source: FilterSource; filters: readonly ReportFilter[]; onChange: (f: ReportFilter[]) => void }) {
+  const columns = source.columns;
   const [columnKey, setColumnKey] = useState('');
   const [values, setValues] = useState<{ list: FilterValue[]; truncated: boolean } | null>(null);
   const [chosen, setChosen] = useState<Set<number>>(new Set());
@@ -165,9 +195,7 @@ function ManualFilter({ client, model, filters, onChange }: { client: HelperClie
     if (!c) return;
     setBusy(true);
     try {
-      const ref = columnDax(c);
-      const result = await client.evaluate('table', `TOPN(${MAX_VALUES + 1}, VALUES(${ref}), ${ref}, ASC)`, MAX_VALUES);
-      setValues({ list: result.rows.map((r) => r[0] as FilterValue), truncated: result.truncated });
+      setValues(await source.readValues(c));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read the values.');
     } finally {
