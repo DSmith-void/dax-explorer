@@ -16,6 +16,8 @@ interface CodeViewProps {
   onSelectNode: (node: AstNode) => void;
   /** Values worked out so far, shown right after the code that produced them (debugger style). */
   annotations?: readonly CodeAnnotation[];
+  /** Changes each time the highlighted code should flash briefly ("show in code"); 0 for none. */
+  flash?: number;
 }
 
 export interface CodeAnnotation {
@@ -30,18 +32,19 @@ export interface CodeAnnotation {
  * The DAX, read-only, with line numbers and colors. The current step's code is highlighted;
  * clicking a piece of code selects the smallest expression there.
  */
-export function CodeView({ text, tokens, expressionStart, root, highlight, onSelectNode, annotations = [] }: CodeViewProps) {
+export function CodeView({ text, tokens, expressionStart, root, highlight, onSelectNode, annotations = [], flash = 0 }: CodeViewProps) {
   const lines = useMemo(() => codeLines(text, tokens, expressionStart), [text, tokens, expressionStart]);
   const container = useRef<HTMLDivElement>(null);
 
   // Keep the highlighted code in view while stepping.
   useEffect(() => {
     scrollWithin(container.current, container.current?.querySelector('.is-current'));
-  }, [highlight]);
+  }, [highlight, flash]);
 
   return (
     <div className="code-view" ref={container} role="region" aria-label="DAX code">
-      <ol className="code-lines">
+      {/* Keyed by the flash, so the flash plays again on each "show in code". */}
+      <ol key={flash} className={`code-lines${flash ? ' is-flash' : ''}`}>
         {lines.map((segments, i) => (
           <li key={i} className={segments.some((s) => isInside(s, highlight)) ? 'has-current' : undefined}>
             <span className="code-gutter" aria-hidden="true">

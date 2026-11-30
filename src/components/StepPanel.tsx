@@ -45,6 +45,10 @@ interface StepPanelProps {
   onLayout: (change: Partial<Layout> | ((current: Layout) => Partial<Layout>)) => void;
   /** "Run with timings" on the connected report; null when not connected. */
   runTimings: ((kind: 'scalar' | 'table', dax: string, clearCache: boolean) => Promise<TimingResult>) | null;
+  /** Draw attention to Next (the guided example asks for it). */
+  nextAttention?: boolean;
+  /** "show in code": points at that part of the code, staying on this step. */
+  onShowInCode: (node: AstNode) => void;
 }
 
 /** What StepPanel needs from useStepValues. */
@@ -151,7 +155,7 @@ function ColumnBorder({ left, layout, onLayout, grid }: { left: number; layout: 
   );
 }
 
-export function StepPanel({ entries, index, onStep, onSelectNode, values, connected, stepInto, isExpanded, onExpand, hintsAt, onShowHints, runTimings, layout, onLayout }: StepPanelProps) {
+export function StepPanel({ entries, index, onStep, onSelectNode, onShowInCode, values, connected, stepInto, isExpanded, onExpand, hintsAt, onShowHints, runTimings, layout, onLayout, nextAttention = false }: StepPanelProps) {
   const current = entries[index];
   const grid = useRef<HTMLDivElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -189,7 +193,7 @@ export function StepPanel({ entries, index, onStep, onSelectNode, values, connec
           )}
         </p>
         <h4 className="step-title">{current.title}</h4>
-        <Diff entry={current} parts={parts} root={root} onSelectNode={onSelectNode} rowFor={rowFor} />
+        <Diff entry={current} parts={parts} root={root} onShowInCode={onShowInCode} rowFor={rowFor} />
         {hintsAt(current).length > 0 && (
           <ul className="step-hints">
             {hintsAt(current).map((hint, i) => (
@@ -238,7 +242,7 @@ export function StepPanel({ entries, index, onStep, onSelectNode, values, connec
           <span className="muted">
             Step {index + 1} of {entries.length}
           </span>
-          <button type="button" className="secondary-button" onClick={() => onStep(index + 1)} disabled={index >= entries.length - 1}>
+          <button type="button" className={`secondary-button${nextAttention ? ' is-attention' : ''}`} onClick={() => onStep(index + 1)} disabled={index >= entries.length - 1}>
             Next <Icon name="next" />
           </button>
         </nav>
@@ -643,9 +647,9 @@ function Where({ entry, parts, rowFor, onSelectNode, root }: { entry: FlatEntry;
 }
 
 /** What changes at this step: one line per change, in the order DAX makes them. */
-function Diff({ entry, parts, root, onSelectNode, rowFor }: { entry: FlatEntry; parts: StepParts; root: AstNode | null; onSelectNode: (node: AstNode) => void; rowFor: (iteratorNodeId: number) => RowChoice | undefined }) {
+function Diff({ entry, parts, root, onShowInCode, rowFor }: { entry: FlatEntry; parts: StepParts; root: AstNode | null; onShowInCode: (node: AstNode) => void; rowFor: (iteratorNodeId: number) => RowChoice | undefined }) {
   if (entry.kind === 'start' || entry.kind === 'result' || entry.kind === 'enter' || entry.kind === 'return') return null;
-  return <DiffList lines={parts.diff} root={root} onSelectNode={onSelectNode} rowFor={rowFor} />;
+  return <DiffList lines={parts.diff} root={root} onShowInCode={onShowInCode} rowFor={rowFor} />;
 }
 
 

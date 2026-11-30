@@ -21,6 +21,8 @@ interface CodePaneProps {
   /** The last explained text (shown read-only). */
   result: AnalysisResult | null;
   highlight: Span | null;
+  /** Changes each time the highlight should flash ("show in code"). */
+  flash?: number;
   onSelectNode: (node: AstNode) => void;
   /** A one-line hint about the loaded example, if any. */
   concept: string | null;
@@ -55,6 +57,7 @@ export function CodePane({
   onModeChange,
   result,
   highlight,
+  flash,
   onSelectNode,
   concept,
   frames,
@@ -149,6 +152,7 @@ export function CodePane({
           expressionStart={result.header?.expressionStart ?? 0}
           root={result.parse?.root ?? null}
           highlight={highlight}
+          flash={flash}
           onSelectNode={onSelectNode}
           annotations={annotations}
         />

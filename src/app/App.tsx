@@ -4,6 +4,7 @@ import { ContextInspectorPanel } from '../components/ContextInspectorPanel';
 import { DataSourceBar } from '../components/DataSourceBar';
 import { DiagnosticsPanel } from '../components/DiagnosticsPanel';
 import { ExpressionTreePanel } from '../components/ExpressionTreePanel';
+import { GuideStrip } from '../components/GuideStrip';
 import { HelpDialog } from '../components/HelpDialog';
 import { Icon } from '../components/Icons';
 import { MeasurePicker } from '../components/MeasurePicker';
@@ -31,6 +32,21 @@ import { SAMPLE_MEASURES, sampleDefinition, type SampleMeasure } from '../sample
 import { analyze, type AnalysisResult } from './analysis';
 import { buildFrame, flattenTimeline, framePath, stepIntoTarget, type Frame } from './frames';
 import { busyText, useDesktopBusy } from './desktopBusy';
+import {
+  GUIDE_KEEP_MEASURE,
+  GUIDE_MEASURE,
+  GUIDE_VERSION,
+  guideOffer,
+  guideView,
+  hasGuideFilter,
+  isGuideMemory,
+  opensOnStart,
+  withGuideFilter,
+  withoutGuideFilter,
+  type GuideAction,
+  type GuideMemory,
+  type GuideStep,
+} from './guide';
 import { useNewerTab } from './newerTab';
 import { listProblems, problemCount } from './problems';
 import { clamp, LEFT_MAX, LEFT_MIN, useLayout } from './layout';
@@ -59,12 +75,21 @@ function isFormTarget(target: EventTarget | null): boolean {
 
 export function App() {
   const [theme, setTheme] = useThemePreference();
-  const [daxText, setDaxText] = useState(SAMPLE_MEASURES[0].expression);
+  // The guided example: done, skipped or left halfway (remembered in this browser); and whether it is on screen now.
+  const [guideMemory, setGuideMemory] = usePersistentState<GuideMemory | null>('dax-explorer-guide', null, isGuideMemory);
+  const [guideActive, setGuideActive] = useState(false);
+  const [daxText, setDaxText] = useState(() => (opensOnStart(guideMemory) ? '' : SAMPLE_MEASURES[0].expression));
   const [inputMode, setInputMode] = useState<InputMode>('measure-definition');
-  // The first example is explained right away, so the page never starts empty.
-  const [result, setResult] = useState<AnalysisResult | null>(() => analyze(SAMPLE_MEASURES[0].expression, 'measure-definition'));
+  // The first example is explained right away, so the page never starts empty; except when the guide is offered
+  // (a first run, or the guide left halfway), which the start screen does.
+  const [result, setResult] = useState<AnalysisResult | null>(() =>
+    opensOnStart(guideMemory) ? null : analyze(SAMPLE_MEASURES[0].expression, 'measure-definition'),
+  );
   const [editing, setEditing] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<number | null>(null);
+  // "show in code": a part of the code pointed at (highlighted and flashed) without leaving the step. The count
+  // replays the flash on each click; cleared when the step changes.
+  const [codeFocus, setCodeFocus] = useState<{ nodeId: number; flash: number } | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [tab, setTab] = useState<Tab>('step');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -146,7 +171,8 @@ export function App() {
   const contextAnalysis = activeFrame?.analysis ?? null;
   const root = activeResult?.parse?.root ?? null;
   const selectedNode = selectedNodeId !== null ? findNode(root, selectedNodeId) : null;
-  const highlightNode = selectedNode ?? (current?.nodeId !== null && current ? findNode(root, current.nodeId) : null);
+  const focusNode = codeFocus ? findNode(root, codeFocus.nodeId) : null;
+  const highlightNode = focusNode ?? selectedNode ?? (current?.nodeId !== null && current ? findNode(root, current.nodeId) : null);
   // Pattern checks for the measure the current step is in.
   const hints = useMemo(
     () =>
@@ -227,6 +253,7 @@ export function App() {
     const clamped = Math.max(0, Math.min(next, timeline.length - 1));
     setStepIndex(clamped);
     setSelectedNodeId(null); // the highlight follows the step again
+    setCodeFocus(null);
   }
 
   // Keyboard: arrows step, Home/End jump, unless typing in a form control.
@@ -249,7 +276,9 @@ export function App() {
   });
 
   /** Explains a text right away (used by the picker and by Explain). */
-  function explain(text: string, mode: InputMode) {
+  function explain(text: string, mode: InputMode, fromGuide = false) {
+    // The guide was offered to continue, and something else was chosen: that counts as skipping it.
+    if (!fromGuide && !guideActive && guideMemory?.status === 'in-progress') setGuideMemory({ ...guideMemory, status: 'skipped' });
     setDaxText(text);
     setInputMode(mode);
     setResult(analyze(text, mode));
@@ -257,11 +286,87 @@ export function App() {
     setEditing(false);
     setStepIndex(0);
     setSelectedNodeId(null);
+    setCodeFocus(null);
     setTab('step');
     // Without a report, filters only exist for the built-in examples (on the sample's columns): your own DAX
     // starts without them.
     if (!connectedModel && !SAMPLE_MEASURES.some((s) => s.expression === text)) setReportFilters([]);
   }
+
+  // ---------------------------------------------------------------- the guided example
+  const connectedElsewhere = connectedModel !== null && !(connectedModel.connection.isSample || connectedModel.connection.reportName === 'Initech');
+  const sampleOnScreen = result ? (SAMPLE_MEASURES.find((s) => s.expression === result.text)?.id ?? null) : null;
+  const guideStep: GuideStep = guideMemory?.status === 'in-progress' ? guideMemory.step : 'set-filter';
+  const guide =
+    guideActive && guideMemory?.status === 'in-progress'
+      ? guideView(guideStep, {
+          sampleId: sampleOnScreen,
+          filters: reportFilters,
+          // At the measure's own CALCULATE step, or past it.
+          atCalculate: timeline.some((e) => e.kind === 'calculate' && e.frame.level === 0 && e.index <= index),
+          connectedElsewhere,
+        })
+      : null;
+
+  function setGuideStep(step: GuideStep) {
+    setGuideMemory({ version: GUIDE_VERSION, status: 'in-progress', step });
+  }
+
+  /** Puts the guide's example (and, after the first step, its filter) back on screen. */
+  function showGuideExample(step: GuideStep) {
+    if (connectedElsewhere || step === 'finish') return;
+    const id = step === 'keep' ? GUIDE_KEEP_MEASURE : GUIDE_MEASURE;
+    explain(SAMPLE_MEASURES.find((s) => s.id === id)!.expression, 'measure-definition', true);
+    if (step !== 'set-filter') setReportFilters((f) => withGuideFilter(f));
+  }
+
+  function startGuide() {
+    setGuideStep('set-filter');
+    setGuideActive(true);
+    setReportFilters([]);
+    showGuideExample('set-filter');
+  }
+
+  function resumeGuide() {
+    setGuideActive(true);
+    showGuideExample(guideStep);
+  }
+
+  function leaveGuide(status: 'done' | 'skipped') {
+    setGuideMemory({ version: GUIDE_VERSION, status, step: guideStep });
+    setGuideActive(false);
+    // The filter was only for the example.
+    setReportFilters((f) => withoutGuideFilter(f));
+  }
+
+  function handleGuideAction(action: GuideAction) {
+    switch (action) {
+      case 'do-filter':
+        setReportFilters((f) => withGuideFilter(f));
+        return;
+      case 'try-keep':
+        setGuideStep('keep');
+        showGuideExample('keep');
+        return;
+      case 'finish':
+        setGuideStep('finish');
+        return;
+      case 'back':
+        showGuideExample(guideStep);
+        return;
+      case 'close':
+        leaveGuide('done');
+        return;
+      case 'end':
+        leaveGuide('skipped');
+        return;
+    }
+  }
+
+  // Step 1 is done when the Gadgets filter is there, however it was set.
+  useEffect(() => {
+    if (guideActive && guideStep === 'set-filter' && sampleOnScreen === GUIDE_MEASURE && hasGuideFilter(reportFilters)) setGuideStep('replace');
+  });
 
   function handleSelectSample(sample: SampleMeasure) {
     // All built-in samples are written as "Name = expression".
@@ -324,8 +429,15 @@ export function App() {
     });
   }
 
+  /** "show in code": highlight that part of the code (opening the code pane if folded), staying on this step. */
+  function handleShowInCode(node: AstNode) {
+    setCodeFocus((previous) => ({ nodeId: node.id, flash: (previous?.flash ?? 0) + 1 }));
+    if (!layout.leftOpen || !layout.codeOpen) update({ leftOpen: true, codeOpen: true });
+  }
+
   /** A part of the code was clicked (in the code or the tree): go to its step, if it has one. */
   function handleSelectNode(node: AstNode) {
+    setCodeFocus(null);
     const step = timeline.find((e) => e.frame === activeFrame && e.nodeId === node.id);
     if (step) {
       setStepIndex(step.index);
@@ -393,6 +505,7 @@ export function App() {
           desktop={desktopVisuals}
           listen={listen}
           onListenChange={setListen}
+          attention={guide?.pointAt === 'filters'}
         />
         <span className="toolbar-spacer" />
         <div className="toolbar-settings">
@@ -417,7 +530,10 @@ export function App() {
         entries={timeline}
         index={index}
         onStep={goToStep}
+        nextAttention={guide?.pointAt === 'next'}
       />
+
+      {guide && <GuideStrip view={guide} onAction={handleGuideAction} />}
 
       <SummaryCards
         entries={timeline}
@@ -450,6 +566,7 @@ export function App() {
           frames={activeFrame ? framePath(activeFrame) : []}
           onSelectFrame={handleSelectFrame}
           highlight={editing ? null : (highlightNode?.span ?? null)}
+          flash={codeFocus?.flash ?? 0}
           onSelectNode={handleSelectNode}
           concept={matchingSample?.concept ?? null}
           annotations={editing ? [] : codeAnnotations}
@@ -511,6 +628,10 @@ export function App() {
               modelMeasures={modelMeasures}
               onSelectModelMeasure={(text) => explain(text, 'measure-definition')}
               onWriteYourOwn={handleWriteYourOwn}
+              guide={guideActive ? 'link' : guideOffer(guideMemory, connectedElsewhere)}
+              onStartGuide={startGuide}
+              onResumeGuide={resumeGuide}
+              onSkipGuide={() => leaveGuide('skipped')}
             />
           ) : (
           <>
@@ -543,6 +664,7 @@ export function App() {
                 index={index}
                 onStep={goToStep}
                 onSelectNode={handleSelectNode}
+                onShowInCode={handleShowInCode}
                 values={stepValues}
                 connected={connectedModel !== null}
                 stepInto={(entry) => stepIntoTarget(entry.frame, entry, lookup)}
@@ -553,6 +675,7 @@ export function App() {
                 runTimings={connectedModel ? (kind, dax, clearCache) => helperClient.timings(kind, dax, clearCache) : null}
                 layout={layout}
                 onLayout={update}
+                nextAttention={guide?.pointAt === 'next'}
               />
             )}
             {tab === 'hints' && (
@@ -570,6 +693,7 @@ export function App() {
                 analysis={contextAnalysis}
                 selectedId={selectedNode?.id ?? current?.nodeId ?? null}
                 onSelectNode={handleSelectNode}
+                onShowInCode={handleShowInCode}
                 onOpenMeasure={(name, expression) => explain(measureDefinitionText(name, expression), 'measure-definition')}
               />
             )}
@@ -602,7 +726,7 @@ export function App() {
         </section>
       </main>
 
-      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} onStartGuide={startGuide} />
     </div>
     </RelationshipContext.Provider>
     </ReportFiltersContext.Provider>

@@ -3,10 +3,12 @@ import { useEffect, useRef } from 'react';
 interface HelpDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Starts the guided example (closing this dialog). */
+  onStartGuide: () => void;
 }
 
 /** "How to read this": a short guide for first-time users. */
-export function HelpDialog({ open, onClose }: HelpDialogProps) {
+export function HelpDialog({ open, onClose, onStartGuide }: HelpDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -35,6 +37,22 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
             <span className="visually-hidden">Close</span>
           </button>
         </header>
+
+        <section className="help-guide">
+          <p>
+            New to this? The <strong>guided example</strong> walks you through one measure, about 3 minutes.{' '}
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                onClose();
+                onStartGuide();
+              }}
+            >
+              Take the guided example
+            </button>
+          </p>
+        </section>
 
         <section>
           <h3>1. Pick a measure</h3>

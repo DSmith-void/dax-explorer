@@ -13,12 +13,13 @@ import { rowText } from './valueFormat';
 export function DiffList({
   lines,
   root,
-  onSelectNode,
+  onShowInCode,
   rowFor,
 }: {
   lines: readonly DiffLine[];
   root: AstNode | null;
-  onSelectNode: (node: AstNode) => void;
+  /** "show in code": points at that part of the code, staying on this step. */
+  onShowInCode: (node: AstNode) => void;
   /** The row picked in each loop (by the loop's node id), when connected. */
   rowFor?: (iteratorNodeId: number) => RowChoice | undefined;
 }) {
@@ -47,7 +48,7 @@ export function DiffList({
                   {line.nodeId !== null && findNode(root, line.nodeId) && (
                     <>
                       {' '}
-                      <button type="button" className="link-button diff-link" onClick={() => onSelectNode(findNode(root, line.nodeId!)!)}>
+                      <button type="button" className="link-button diff-link" onClick={() => onShowInCode(findNode(root, line.nodeId!)!)}>
                         show in code
                       </button>
                     </>

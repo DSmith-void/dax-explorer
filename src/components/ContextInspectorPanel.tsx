@@ -28,6 +28,8 @@ interface ContextInspectorPanelProps {
   analysis: ContextAnalysis | null;
   selectedId: number | null;
   onSelectNode: (node: AstNode) => void;
+  /** "show in code": points at that part of the code without selecting it. */
+  onShowInCode: (node: AstNode) => void;
   /** Opens a measure from the connected model in the editor. */
   onOpenMeasure: (name: string, expression: string) => void;
 }
@@ -38,6 +40,7 @@ export function ContextInspectorPanel({
   analysis,
   selectedId,
   onSelectNode,
+  onShowInCode,
   onOpenMeasure,
 }: ContextInspectorPanelProps) {
   const root = result?.parse?.root ?? null;
@@ -53,6 +56,7 @@ export function ContextInspectorPanel({
           analysis={analysis}
           step={analysis?.steps.get(node.id) ?? null}
           onSelectNode={onSelectNode}
+          onShowInCode={onShowInCode}
           onOpenMeasure={onOpenMeasure}
         />
       ) : (
@@ -113,10 +117,11 @@ interface DetailsProps {
   analysis: ContextAnalysis | null;
   step: Step | null;
   onSelectNode: (node: AstNode) => void;
+  onShowInCode: (node: AstNode) => void;
   onOpenMeasure: (name: string, expression: string) => void;
 }
 
-function SelectedNodeDetails({ node, result, binding, analysis, step, onSelectNode, onOpenMeasure }: DetailsProps) {
+function SelectedNodeDetails({ node, result, binding, analysis, step, onSelectNode, onShowInCode, onOpenMeasure }: DetailsProps) {
   const root = result.parse?.root ?? null;
   const presentation = presentNode(node, result.text, binding);
   const positionAt = createLineMap(result.text);
@@ -151,7 +156,7 @@ function SelectedNodeDetails({ node, result, binding, analysis, step, onSelectNo
       </p>
       <h4 className="step-title">{presentation.label}</h4>
 
-      {parts && <DiffList lines={parts.diff} root={root} onSelectNode={onSelectNode} />}
+      {parts && <DiffList lines={parts.diff} root={root} onShowInCode={onShowInCode} />}
       {step?.summary && (parts?.diff.length ?? 0) === 0 && <p className="step-why">{step.summary}</p>}
       {notes.map((note) => (
         <p key={note} className="step-note">

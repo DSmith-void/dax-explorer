@@ -24,6 +24,8 @@ interface ReportFiltersPanelProps {
   desktop: DesktopVisuals;
   listen: boolean;
   onListenChange: (listen: boolean) => void;
+  /** Draw attention to the F button (the guided example points at it). */
+  attention?: boolean;
 }
 
 const MAX_VALUES = 500;
@@ -43,7 +45,7 @@ function formatValue(value: QueryValue): string {
  * The report filters ("F"): the place in the report to calculate values for. Chosen by hand
  * (column and values) or taken from a visual's query plus one of its rows.
  */
-export function ReportFiltersPanel({ client, model, offline, filters, onChange, onExplainMeasure, desktop, listen, onListenChange }: ReportFiltersPanelProps) {
+export function ReportFiltersPanel({ client, model, offline, filters, onChange, onExplainMeasure, desktop, listen, onListenChange, attention = false }: ReportFiltersPanelProps) {
   const { open, setOpen, container } = usePopover<HTMLDivElement>();
   const [mode, setMode] = useState<'manual' | 'visual'>('manual');
   const label = pillLabel(filters);
@@ -52,7 +54,7 @@ export function ReportFiltersPanel({ client, model, offline, filters, onChange, 
     <div className="data-source" ref={container}>
       <button
         type="button"
-        className={`data-pill${filters.length > 0 ? ' is-filtered' : ''}`}
+        className={`data-pill${filters.length > 0 ? ' is-filtered' : ''}${attention && !open ? ' is-attention' : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(!open)}

@@ -6,13 +6,15 @@ interface TimelineBarProps {
   entries: readonly TimelineEntry[];
   index: number;
   onStep: (index: number) => void;
+  /** Draw attention to Next (the guided example asks for it). */
+  nextAttention?: boolean;
 }
 
 /**
  * The one place for stepping: the timeline slider, Previous and Next, and the current step's title.
  * (The arrow keys, Home and End also step, from anywhere on the page.)
  */
-export function TimelineBar({ entries, index, onStep }: TimelineBarProps) {
+export function TimelineBar({ entries, index, onStep, nextAttention = false }: TimelineBarProps) {
   const current = entries[index];
   const count = entries.length;
   const max = Math.max(count - 1, 0);
@@ -39,7 +41,7 @@ export function TimelineBar({ entries, index, onStep }: TimelineBarProps) {
         <button type="button" className="secondary-button" onClick={() => onStep(index - 1)} disabled={count === 0 || index <= 0} title="Previous step (← key)">
           <Icon name="prev" /> Previous
         </button>
-        <button type="button" className="primary-button next-button" onClick={() => onStep(index + 1)} disabled={count === 0 || index >= count - 1} title="Next step (→ key)">
+        <button type="button" className={`primary-button next-button${nextAttention ? ' is-attention' : ''}`} onClick={() => onStep(index + 1)} disabled={count === 0 || index >= count - 1} title="Next step (→ key)">
           Next <Icon name="next" />
         </button>
       </span>

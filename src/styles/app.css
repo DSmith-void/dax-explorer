@@ -461,6 +461,29 @@
   background: var(--color-current);
 }
 
+/* "show in code": the code pointed at flashes, so the eye finds it. */
+.code-lines.is-flash .code-text > span.is-current {
+  animation: code-flash 1.2s ease-out 2;
+}
+
+@keyframes code-flash {
+  0%,
+  100% {
+    background: var(--color-current);
+  }
+  30% {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code-lines.is-flash .code-text > span.is-current {
+    animation: none;
+    outline: 2px solid var(--color-accent);
+  }
+}
+
 .syn-measure-name {
   color: var(--syn-measure-name);
   font-style: italic;
@@ -3684,4 +3707,174 @@ button.crumb:hover {
 
 .busy-notice svg {
   flex: none;
+}
+
+/* ---------------------------------------------------------------- guided example */
+
+.guide-strip {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  align-items: center;
+  margin: 8px var(--gap) 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-accent);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.guide-strip.is-paused {
+  border-color: var(--color-border);
+  border-left-color: var(--color-text-muted);
+}
+
+.guide-title {
+  margin: 0;
+  font-weight: 650;
+}
+
+.guide-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.guide-text {
+  grid-column: 1;
+  margin: 0;
+  max-width: 70ch;
+}
+
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guide-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.guide-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* "Click this button": a copy of the button to look for, pulsing like the real one. */
+.guide-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0;
+  font-weight: 600;
+}
+
+.guide-callout-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 2px solid var(--color-accent);
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  animation: guide-pulse 1.4s ease-in-out infinite;
+}
+
+.guide-callout-copy.is-next {
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+}
+
+.guide-strip .guide-actions {
+  grid-column: 2;
+  align-self: start;
+  justify-content: flex-end;
+}
+
+@media (max-width: 720px) {
+  .guide-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .guide-strip .guide-actions {
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+}
+
+.guide-card {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-accent);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.guide-card p {
+  margin: 0;
+}
+
+.guide-card-title {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+/* The guide points at a button (F, Next): a solid accent border and fill, and a wide, bright pulsing ring. */
+.is-attention,
+.data-pill.is-attention {
+  position: relative;
+  z-index: 1;
+  border: 2px solid var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  animation: guide-pulse 1.4s ease-in-out infinite;
+}
+
+.primary-button.is-attention {
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+}
+
+@keyframes guide-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 70%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-accent) 0%, transparent);
+  }
+}
+
+/* Without motion: a steady ring instead of the pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .is-attention,
+  .guide-callout-copy {
+    animation: none;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  }
+}
+
+.help-guide p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
